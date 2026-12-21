@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate plugin and marketplace
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+      - name: Validate marketplace
+        run: claude plugin validate .
+      - name: Validate plugin
+        run: claude plugin validate ./plugins/paperpilot
+      - name: Check versions match
+        run: |
+          plugin=$(jq -r .version plugins/paperpilot/.claude-plugin/plugin.json)
+          manifest=$(jq -r '."."' .github/release-please/manifest.json)
+          file=$(tr -d '[:space:]' < .github/release-please/version.txt)
+          echo "plugin.json=$plugin manifest=$manifest version.txt=$file"
+          test "$plugin" = "$manifest" && test "$plugin" = "$file"
+      - name: Check marketplace entry has no version
+        run: test "$(jq '[.plugins[] | select(has("version"))] | length' .claude-plugin/marketplace.json)" = "0"
+
+  markdown:
+    name: Markdown lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: DavidAnson/markdownlint-cli2-action@v20
+        with:
+          globs: "**/*.md"
