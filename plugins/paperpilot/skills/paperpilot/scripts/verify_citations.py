@@ -17,12 +17,18 @@ Output (in --out, default paper-work/):
   rejected.json       candidates that failed, with the reason
 
 A candidate is accepted only if a database record matches its title (similarity >= --min-sim,
-default 0.70, exact year adds a bonus), matches the given first-author surname if one is given,
-has a DOI or other id, has an abstract (from a database, or from the candidate's own "abstract"
-with an "abstract_url"), and is dated before --cutoff (YYYY-MM-DD).
-A match below --sure (default 0.90) is a different paper surprisingly often: it goes to
-review.json instead, with the record found. Check it, then add "confirmed": true (or fix the
-title) and rerun. The script never accepts a near match on its own.
+default 0.70; a matching year only breaks ties between records), the record's FIRST author has
+the given surname if one is given, it has a DOI or other id, it has an abstract (from a database,
+or from the candidate's own "abstract" with an "abstract_url"), and it is dated before --cutoff
+(YYYY-MM-DD).
+A match below --sure (default 0.90), or a record with no date, goes to review.json instead, with
+the record found. Check it, then add "confirmed": true (or fix the title) and rerun. The script
+never accepts a near match or an undated record on its own.
+
+Each run rebuilds the pool from the current candidates, so a candidate you remove disappears from
+citation_map.json and refs.bib. Entries you added to citation_map.json by hand with
+"manual": true (software, standards) are kept. A DOI whose BibTeX cannot be fetched gets a
+fallback entry and a warning; it does not stop the run.
 
 Usage:
   python3 verify_citations.py candidates.json --cutoff 2026-12-21 [--out paper-work]
@@ -176,11 +182,43 @@ def semantic_scholar(title, doi):
     return out
 
 
-def score(cand, rec):
-    s = sim(cand.get("title", ""), rec["title"]) if cand.get("title") else 1.0
-    if cand.get("year") and rec.get("year") and int(cand["year"]) == int(rec["year"]):
-        s += 0.05
-    return s
+def title_sim(cand, rec):
+    if cand.get("title"):
+        return sim(cand["title"], rec["title"])
+    # looked up by DOI only: accept the record that carries that DOI
+    return 1.0 if (rec.get("doi") or "").lower() == (cand.get("doi") or "").lower() else 0.0
+
+
+def rank(cand, rec):
+    """Order records: title similarity first, a matching year only breaks ties."""
+    year_ok = bool(cand.get("year") and rec.get("year") and int(cand["year"]) == int(rec["year"]))
+    return (round(title_sim(cand, rec), 3), year_ok)
+
+
+def surname(name):
+    """Last-name token of 'Family, Given' or 'Given Family'."""
+    name = name or ""
+    part = name.split(",")[0] if "," in name else name
+    toks = norm(part)
+    return toks[-1] if toks else ""
+
+
+def first_author_ok(cand_author, rec):
+    if not rec.get("authors"):
+        return False
+    return norm(cand_author)[-1:] == [surname(rec["authors"][0])]
+
+
+def same_work(a, b):
+    """True only if two records are the same paper: same title, no conflicting DOI, same first author."""
+    if sim(a["title"], b["title"]) <= 0.9:
+        return False
+    da, db = (a.get("doi") or "").lower(), (b.get("doi") or "").lower()
+    if da and db and da != db:
+        return False
+    if a.get("authors") and b.get("authors") and surname(a["authors"][0]) != surname(b["authors"][0]):
+        return False
+    return True
 
 
 def bibkey(rec, used):
@@ -201,10 +239,31 @@ def fetch_bibtex(doi, key):
     return re.sub(r"^@(\w+)\{[^,]*,", lambda m: f"@{m.group(1)}{{{key},", txt.strip(), count=1)
 
 
+def record_url(rec):
+    if rec.get("doi"):
+        return f"https://doi.org/{rec['doi']}"
+    if rec.get("arxiv"):
+        return f"https://arxiv.org/abs/{rec['arxiv']}"
+    if rec.get("official_url") or rec.get("url"):
+        return rec.get("official_url") or rec.get("url")
+    if rec.get("s2"):
+        return f"https://www.semanticscholar.org/paper/{rec['s2']}"
+    return rec.get("openalex")
+
+
 def manual_bibtex(rec, key):
-    authors = " and ".join(rec["authors"]) or "Anonymous"
-    return (f"@misc{{{key},\n  title = {{{rec['title']}}},\n  author = {{{authors}}},\n"
-            f"  year = {{{rec.get('year') or ''}}},\n  note = {{{rec.get('venue') or ''}}}\n}}")
+    authors = " and ".join(rec.get("authors") or []) or "Anonymous"
+    fields = [("title", rec.get("title") or ""), ("author", authors), ("year", rec.get("year") or ""),
+              ("note", rec.get("venue") or "")]
+    if rec.get("doi"):
+        fields.append(("doi", rec["doi"]))
+    if rec.get("arxiv"):
+        fields += [("eprint", rec["arxiv"]), ("archivePrefix", "arXiv")]
+    url = record_url(rec)
+    if url:
+        fields.append(("url", url))
+    body = ",\n".join(f"  {k} = {{{v}}}" for k, v in fields if v != "")
+    return f"@misc{{{key},\n{body}\n}}"
 
 
 def main():
@@ -222,7 +281,9 @@ def main():
     cands = json.load(open(args.candidates, encoding="utf-8"))
     os.makedirs(args.out, exist_ok=True)
     cmap_path = os.path.join(args.out, "citation_map.json")
-    cmap = json.load(open(cmap_path, encoding="utf-8")) if os.path.exists(cmap_path) else {}
+    old = json.load(open(cmap_path, encoding="utf-8")) if os.path.exists(cmap_path) else {}
+    # rebuild from the current candidates; keep only entries the author added by hand
+    cmap = {k: v for k, v in old.items() if v.get("manual")}
     seen = {(v.get("doi") or "").lower() for v in cmap.values() if v.get("doi")}
     rejected, review, bib = [], [], []
 
@@ -239,21 +300,23 @@ def main():
         if not recs:
             rejected.append({**c, "reason": "no database record"})
             continue
-        best = max(recs, key=lambda r: score(c, r))
-        s = score(c, best)
+        if c.get("author"):
+            # the first author must match; a coauthor with that surname is a different paper
+            recs = [r for r in recs if first_author_ok(c["author"], r)] or recs
+        best = max(recs, key=lambda r: rank(c, r))
+        s = title_sim(c, best)  # raw similarity: the year never lifts a match over a threshold
         if s < args.min_sim:
             rejected.append({**c, "reason": f"best title match {s:.2f} < {args.min_sim}: {best['title']!r}"})
             continue
-        if c.get("author") and not any(norm(c["author"])[-1:] == norm(a.split(",")[0])[-1:] or
-                                       c["author"].lower() in a.lower() for a in best["authors"]):
-            rejected.append({**c, "reason": f"first author {c['author']!r} not in {best['authors'][:3]}"})
+        if c.get("author") and not first_author_ok(c["author"], best):
+            rejected.append({**c, "reason": f"first author is not {c['author']!r}: {best['authors'][:3]}"})
             continue
         if s < args.sure and not c.get("confirmed"):
             review.append({**c, "found": {k: best.get(k) for k in ("title", "authors", "year", "venue", "doi")},
-                           "match": round(s, 3)})
+                           "match": round(s, 3), "why": "near title match"})
             continue
-        # merge fields for the same work across sources
-        same = [r for r in recs if sim(r["title"], best["title"]) > 0.9]
+        # merge fields only from records that are the same work (same title, DOI and first author)
+        same = [r for r in recs if r is best or same_work(best, r)]
         merged = dict(best)
         for r in same:
             for k, v in r.items():
@@ -271,6 +334,10 @@ def main():
                                              "read it on the publisher page and add abstract + abstract_url to the candidate"})
             continue
         date = merged.get("date") or (f"{merged['year']}-01-01" if merged.get("year") else None)
+        if not date and not c.get("confirmed"):
+            review.append({**c, "found": {k: merged.get(k) for k in ("title", "authors", "year", "venue", "doi")},
+                           "match": round(s, 3), "why": "no date in any database; check it is before the cutoff"})
+            continue
         if date and date[:10] >= args.cutoff:
             rejected.append({**c, "reason": f"dated {date}, not before cutoff {args.cutoff}"})
             continue
@@ -285,8 +352,15 @@ def main():
             seen.add(merged["doi"].lower())
         print(f"OK  {key:28s} {s:.2f}  {merged['title'][:70]}")
 
+    failed_bib = []
     for key, e in cmap.items():
-        b = fetch_bibtex(e["doi"], key) if e.get("doi") else None
+        b = None
+        if e.get("doi"):
+            try:
+                b = fetch_bibtex(e["doi"], key)
+            except Exception as ex:  # one publisher down must not lose the other entries
+                failed_bib.append(key)
+                print(f"  ! BibTeX for {key} ({e['doi']}) failed: {ex}; wrote a fallback entry", file=sys.stderr)
         if b and e.get("year") and not re.search(r"\byear\s*=", b):
             b = b.rstrip().rstrip("}").rstrip().rstrip(",") + f", year={{{e['year']}}} }}"
         bib.append(b or manual_bibtex(e, key))
@@ -296,8 +370,10 @@ def main():
     json.dump(rejected, open(os.path.join(args.out, "rejected.json"), "w", encoding="utf-8"), indent=2, ensure_ascii=False)
     json.dump(review, open(os.path.join(args.out, "review.json"), "w", encoding="utf-8"), indent=2, ensure_ascii=False)
     for r in review:
-        print(f"??  {r.get('title')}: near match {r['match']}, found {r['found']['title']!r} "
-              f"({', '.join(r['found']['authors'][:2])}, {r['found']['year']}). Check, then set confirmed")
+        print(f"??  {r.get('title')}: {r['why']} ({r['match']}), found {r['found']['title']!r} "
+              f"({', '.join((r['found']['authors'] or [])[:2])}, {r['found']['year']}). Check, then set confirmed")
+    for k in failed_bib:
+        print(f"!!  {k}: BibTeX not fetched from doi.org; fallback @misc written. Rerun later or fix by hand")
     for r in rejected:
         print(f"NO  {r.get('title') or r.get('doi')}: {r['reason']}")
     print(f"\n{len(cmap)} verified, {len(review)} to review, {len(rejected)} rejected. "
