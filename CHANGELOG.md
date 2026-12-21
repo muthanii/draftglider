@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.1](https://github.com/muthanii/paperpilot/compare/v0.2.0...v0.2.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* keep the right earlier citation and refuse an unreadable paper ([4ce7ecd](https://github.com/muthanii/paperpilot/commit/4ce7ecd119828863c32d04e7b878c178e7e5b741))
+* keep verified citations when offline and tighten the number and table checks ([61ac24d](https://github.com/muthanii/paperpilot/commit/61ac24dd713a5051524fc71ad0034121a95d1fba))
+
 ## [0.2.0](https://github.com/muthanii/paperpilot/compare/v0.1.0...v0.2.0) (2026-12-21)
 
 
