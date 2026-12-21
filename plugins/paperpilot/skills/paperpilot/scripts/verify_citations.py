@@ -284,9 +284,14 @@ def iso_date(s):
 
 def find_previous(c, old):
     """The entry verified for this candidate on an earlier run, if any (same DOI, or same title and first author)."""
+    doi = (c.get("doi") or "").lower()
+    if doi:
+        for key, e in old.items():
+            if (e.get("doi") or "").lower() == doi:
+                return key, e
     for key, e in old.items():
-        if c.get("doi") and e.get("doi") and c["doi"].lower() == e["doi"].lower():
-            return key, e
+        if doi and e.get("doi"):
+            continue  # both have a DOI and they differ: a different paper, however close the title
         if c.get("title") and e.get("title") and sim(c["title"], e["title"]) >= 0.9:
             if not c.get("author") or first_author_ok(c["author"], e):
                 return key, e
@@ -317,6 +322,8 @@ def main():
     cmap = {k: v for k, v in old.items() if v.get("manual")}
     seen = {(v.get("doi") or "").lower() for v in cmap.values() if v.get("doi")}
     rejected, review, bib, unchecked = [], [], [], []
+    verified = []  # keys are given after the loop, so a kept entry keeps its old key
+    kept_dois = set()
 
     for c in cands:
         title, doi = c.get("title", ""), c.get("doi")
@@ -338,6 +345,7 @@ def main():
                 cmap[prev[0]] = prev[1]
                 if prev[1].get("doi"):
                     seen.add(prev[1]["doi"].lower())
+                    kept_dois.add(prev[1]["doi"].lower())
             unchecked.append({**c, "kept": prev[0] if prev else None})
             continue
         if not recs:
@@ -386,13 +394,18 @@ def main():
             continue
         if merged.get("doi") and merged["doi"].lower() in seen:
             continue
-        key = bibkey(merged, cmap)
         entry = {k: merged.get(k) for k in ("title", "authors", "year", "venue", "doi", "s2", "openalex", "arxiv", "abstract", "abstract_url")}
         entry.update({"cluster": c.get("cluster"), "hint": c.get("hint"), "match": round(s, 3),
                       "verified_by": "+".join(sorted({r["source"] for r in same}))})
-        cmap[key] = entry
+        verified.append((merged, entry, s))
         if merged.get("doi"):
             seen.add(merged["doi"].lower())
+
+    for merged, entry, s in verified:
+        if merged.get("doi") and merged["doi"].lower() in kept_dois:
+            continue  # the same paper was kept from the earlier run under its old key
+        key = bibkey(merged, cmap)
+        cmap[key] = entry
         print(f"OK  {key:28s} {s:.2f}  {merged['title'][:70]}")
 
     if cands and len(unchecked) == len(cands):
