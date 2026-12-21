@@ -98,6 +98,15 @@ class CheckNumbers(Tmp):
         self.assertEqual(r.returncode, 2)
         self.assertNotIn("All numbers", r.stdout)
 
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root can read any file")
+    def test_unreadable_paper_is_an_error(self):
+        tex = self.write("paper.tex", "We saw 12.5 fewer turns.")
+        os.chmod(tex, 0)
+        src = self.write("inputs/log.md", "15.68")
+        r = run(script("check_numbers.py"), tex, os.path.dirname(src))
+        self.assertEqual(r.returncode, 2)
+        self.assertNotIn("All numbers", r.stdout)
+
     def test_scientific_notation(self):
         self.assertEqual(self.check("Tolerance 5e-4.", "tolerance 0.0005").returncode, 0)
         r = self.check("Tolerance 5e-4 and 2e-6.", "values 0.3 and 0")
@@ -187,6 +196,43 @@ class VerifyCitations(Tmp):
         self.vc.http_get = get
         self.assertFalse(self.main("--cutoff", "2026-12-21"))
         self.assertEqual(list(self.pool()), ["Galceran2013Survey"])
+
+    def test_previous_entry_found_by_doi_first(self):
+        old = {"Smith2020Deep": {"title": "Deep coverage planning for robots", "authors": ["Smith, Ann"],
+                                 "doi": "10.1/wrong"},
+               "Smith2020Deepa": {"title": "Deep coverage planning for robots.", "authors": ["Smith, Ann"],
+                                  "doi": "10.1/right"}}
+        c = {"title": "Deep coverage planning for robots", "author": "Smith", "doi": "10.1/RIGHT"}
+        self.assertEqual(self.vc.find_previous(c, old)[0], "Smith2020Deepa")
+        self.assertIsNone(self.vc.find_previous({**c, "doi": "10.1/other"}, old))
+        self.assertEqual(self.vc.find_previous({"title": c["title"], "author": "Smith"}, old)[0], "Smith2020Deep")
+
+    def test_kept_entry_keeps_its_key(self):
+        self.online()
+        self.main("--cutoff", "2026-12-21")
+        other = {"title": ["A survey of mowing strategies for lawn robots"], "issued": {"date-parts": [[2013, 5]]},
+                 "author": [{"family": "Galceran", "given": "Enric"}], "DOI": "10.1/other",
+                 "abstract": "Mowing survey."}
+        two = [{"title": "A survey of mowing strategies for lawn robots", "author": "Galceran"},
+               {"title": "A survey on coverage path planning for robotics", "author": "Galceran"}]
+        with open(self.cands, "w", encoding="utf-8") as f:
+            json.dump(two, f)
+        state = {"n": 0}
+
+        def get(url, headers=None, retries=3):  # the new paper is checked first, then the old one is unreachable
+            if host(url) == "doi.org":
+                return "@article{X, title={A survey}, year={2013} }"
+            state["n"] += 1
+            if state["n"] > 3:
+                raise urllib.error.URLError("timeout")
+            return json.dumps({"message": {"items": [other]}} if host(url) == "api.crossref.org" else
+                              {"results": []} if host(url) == "api.openalex.org" else {"data": []})
+        self.vc.http_get = get
+        self.assertFalse(self.main("--cutoff", "2026-12-21"))
+        pool = self.pool()
+        self.assertEqual(sorted(pool), ["Galceran2013Survey", "Galceran2013Surveya"])
+        self.assertEqual(pool["Galceran2013Survey"]["doi"], "10.1016/j.robot.2013.09.004")
+        self.assertEqual(pool["Galceran2013Surveya"]["doi"], "10.1/other")
 
     def test_cutoff_must_be_a_date(self):
         self.online()

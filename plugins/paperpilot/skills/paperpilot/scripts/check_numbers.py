@@ -114,8 +114,11 @@ def main():
                 return True
         return False
 
-    if not os.path.isfile(a.tex):
-        print(f"Cannot read the paper: {a.tex} does not exist. Nothing was checked.", file=sys.stderr)
+    try:
+        with open(a.tex, encoding="utf-8", errors="replace") as fh:
+            fh.read(1)
+    except OSError as e:
+        print(f"Cannot read the paper {a.tex}: {e.strerror or e}. Nothing was checked.", file=sys.stderr)
         return 2
     tex = strip_tex(expand_includes(a.tex))
     bad = []
