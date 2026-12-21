@@ -1,6 +1,7 @@
 ---
 name: paperpilot
-description: Turn raw research materials (idea notes, experiment logs, figures, a journal template) into a verified LaTeX manuscript through staged outline, literature, figures, writing and review-refinement passes.
+description: Turn raw research materials (idea notes, experiment logs, figures, a journal template) into a verified LaTeX manuscript through staged outline, literature, figures, writing and review-refinement passes. Use when asked to write, draft or restructure a research paper, journal article, conference paper or thesis chapter from notes and results.
+license: MIT
 ---
 
 # PaperPilot
@@ -8,6 +9,17 @@ description: Turn raw research materials (idea notes, experiment logs, figures, 
 A staged method for writing a full research manuscript from unstructured materials, adapted from PaperOrchestra (Song et al., "PaperOrchestra: A Multi-Agent Framework for Automated AI Research Paper Writing", COLM 2026, arXiv:2604.05018). The paper splits writing into specialised roles that each get a narrow job and a strict contract. Here one Claude session plays each role in turn, keeping every intermediate result as a file so each phase can be checked, rerun or handed to a human.
 
 Use it for a new journal or conference paper, a thesis chapter, or a major rewrite. For small edits to an existing paper, use only the phase that fits (usually Phase 5).
+
+## Bundled scripts
+
+Python 3, standard library only, in `scripts/` next to this file. Run them with the skill folder's absolute path, from the paper folder:
+
+| Script | Phase | What it does |
+| --- | --- | --- |
+| `check_toolchain.py` | 0 | LaTeX, matplotlib, and access to Crossref, OpenAlex, Semantic Scholar and doi.org; writes `paper-work/toolchain.json` with a fallback for each gap |
+| `log_tables_to_csv.py` | 2 | Turns every Markdown table in the experiment log into a CSV, so plots and tables read data, not prose |
+| `verify_citations.py` | 3 | Checks candidates against Crossref, OpenAlex and Semantic Scholar; writes `citation_map.json`, `refs.bib`, `review.json`, `rejected.json` |
+| `check_numbers.py` | 4-6 | Lists every number in `paper.tex` that does not appear in the author's materials |
 
 ## Ground rules (apply to every phase)
 
@@ -31,7 +43,13 @@ Collect or ask for, then save into `paper-work/inputs/`:
 | `figures/` | Optional existing figures. If empty, Phase 2 makes them. |
 | `prior_own_work.md` | Optional: the authors' own earlier papers/preprints on this topic, so the new paper cites them and does not reuse their text. |
 
-Write the cutoff date and venue at the top of `worklog.json`.
+Then, before Phase 1:
+
+1. **Toolchain.** Run `check_toolchain.py`. Tell the author what is missing and which fallback you will use: no LaTeX means you write `paper.tex` and say it was not compiled (the author compiles locally or on Overleaf); no matplotlib means pgfplots from the same CSVs; Semantic Scholar rate-limited (HTTP 429) is fine, Crossref and OpenAlex are enough. Offer to install what is missing, but do not install without asking.
+2. **Template matches guidelines.** Compare the template with what `guidelines.md` asks for (document class, columns, reference style, anonymity). If they disagree, for example guidelines naming Springer `sn-jnl` while the template is plain `article`, stop and ask for the venue's official template, or point the author to its download page. Do not write a whole paper into the wrong template.
+3. **Gaps in the materials.** List what the outline will need but the inputs lack (a baseline's settings, units, seeds, dataset sizes). Ask once, as one list, before writing.
+
+Write the cutoff date, venue, toolchain result and any open questions at the top of `worklog.json`.
 
 ## Phase 1: Outline (`outline.json`)
 
@@ -56,7 +74,7 @@ Read ALL inputs together, then write one JSON object with three keys.
 
 For each `plotting_plan` entry:
 
-1. **Plots:** write a script (matplotlib or pgfplots) that reads the actual data files named in the log. Never type numbers in by hand when a data file exists. Save vector output (PDF/EPS, as the venue wants) plus a PNG preview.
+1. **Plots:** write a script (matplotlib or pgfplots) that reads the actual data files named in the log. Never type numbers in by hand when a data file exists. If the results exist only as Markdown tables in the log, run `log_tables_to_csv.py` first and plot from those CSVs. Keep each plotting script in `figures/` beside its output. Save vector output (PDF/EPS, as the venue wants) plus a PNG preview.
 2. **Diagrams** (framework overview, pipeline, system architecture): TikZ, Graphviz or a drawing script.
 3. **Critique loop (max 3 rounds):** open the PNG and check it against the objective: legibility at column width, axis labels and units, legend, colour-blind-safe palette, no overlaps or clipping, consistent fonts, and that the plotted values match the log. Fix and re-render.
 4. **Caption:** plain text, concise, informative, no "Figure X:" prefix, no markdown.
@@ -64,12 +82,13 @@ Record every figure, its script and its data source in `worklog.json`.
 
 ## Phase 3: Literature pool and verification (`citation_map.json`, `refs.bib`)
 
-1. **Discover:** run the search directions, cluster queries and every citation hint with the search tools available (web search, Consensus, Semantic Scholar, Crossref, publisher sites). Collect candidates with title, authors, year, venue.
-2. **Verify each candidate** against a scholarly database, for example
-   - `https://api.semanticscholar.org/graph/v1/paper/search?query=<title>&fields=title,year,authors,venue,abstract,externalIds,publicationDate&limit=5`
-   - `https://api.crossref.org/works?query.bibliographic=<title>&rows=5`
-   Accept only if: the title fuzzy-matches (similarity above 0.70, prefer exact year match), the record has a DOI/arXiv id/S2 id, an abstract can be read (from the database or the publisher page), and the date is before the cutoff. Drop anything that fails; never "fix" it from memory. Technical docs and software (ROS, Gazebo, datasets) that are not in the databases may be cited from their official page, marked `verified_by: official_url`.
-3. **Deduplicate** by DOI / S2 id. Build `citation_map.json`: `{key: {title, authors, year, venue, doi, abstract, cluster, verified_by}}`, and generate `refs.bib` from it in the venue's style (keys like `Xie2024Energy`).
+1. **Discover:** run the search directions, cluster queries and every citation hint with the search tools available (web search, Consensus, Semantic Scholar, Crossref, OpenAlex, publisher sites). Write each candidate into `paper-work/candidates.json` with the title, DOI and first-author surname copied from a search result, never from memory: `{"title", "doi", "author", "year", "cluster", "hint"}`. If the author has a reference manager export (BibTeX, Zotero), add its entries as candidates too.
+2. **Verify:** run `verify_citations.py paper-work/candidates.json --cutoff <YYYY-MM-DD> --out paper-work`. It accepts a candidate only if a database record matches the title (similarity of at least 0.70, exact year preferred) and the given first author, has a DOI or database id, has an abstract, and predates the cutoff. It merges Crossref, OpenAlex and Semantic Scholar, deduplicates by DOI, and builds `citation_map.json` and `refs.bib` (BibTeX from doi.org).
+   - `review.json`: near matches (0.70 to 0.90). These are often a different paper with a similar title. Compare authors, year and venue yourself; add `"confirmed": true` only when it is the right paper, otherwise fix the title or drop it. Rerun.
+   - `rejected.json`, "no abstract": many older papers have none in the open databases. Read the abstract on the publisher page and add `"abstract"` and `"abstract_url"` to the candidate, then rerun. Do not write an abstract from memory.
+   - `rejected.json`, other reasons: drop the candidate, or find the correct record by search. Never "fix" an entry from memory.
+   - Software, datasets and standards that are not in the databases (ROS 2, Gazebo, a dataset page) may be cited from their official page: add them to `citation_map.json` by hand with `"verified_by": "official_url"` and the URL.
+3. **Keys and style:** keep the generated keys (`Huang2002Optimal`) and switch the BibTeX style to the venue's. If the venue wants a different key scheme, rename in both `citation_map.json` and `refs.bib`.
 4. **Checkpoint:** show the author the pool grouped by cluster with counts, and flag gaps (a citation hint with no verified paper).
 
 ## Phase 4: Writing
@@ -94,7 +113,7 @@ Record every figure, its script and its data source in `worklog.json`.
 
 ## Phase 5: Review-and-refine loop (max 3 rounds)
 
-1. Compile (`latexmk -pdf`) and fix all errors, undefined references and citations first.
+1. Compile (`latexmk -pdf -interaction=nonstopmode`) and fix all errors, undefined references and citations first, and every BibTeX warning (an empty year or missing field shows as a bad reference). Without LaTeX, check `\begin`/`\end` pairs, `\ref`/`\label` pairs and `\cite` keys against `refs.bib` by script instead, and say that the PDF was not built.
 2. **Simulated review:** write a strict reviewer report for the target venue in JSON: strengths, weaknesses, questions, scores 1-4 for originality, quality, clarity, significance, soundness, presentation, and an overall 1-10 with an accept/reject decision. Be harsh about over-claiming, unsupported novelty, descriptive-only related work and citation padding. For more independence, the author may ask for this to be done by a separate subagent or another model.
 3. **Revise as the author** ("rebuttal via revision"): turn each weakness and question into an edit in the paper itself (no separate response letter). If reviewers flag incremental novelty, sharpen the contrast in the Introduction and Related Work. Preserve listed strengths.
    - IGNORE requests for new experiments, baselines or data not in the log; do not promise future experiments to satisfy a reviewer. List such requests for the author instead.
@@ -106,7 +125,7 @@ Record every figure, its script and its data source in `worklog.json`.
 
 Run and report each check; fix failures:
 
-- [ ] **Numbers:** every number in the text, tables and captions appears in the log or is derived from it (show the derivation for percentages). A script that extracts numbers from `paper.tex` and looks them up in the log helps.
+- [ ] **Numbers:** run `check_numbers.py paper.tex paper-work/inputs/ paper-work/data/`. Every number it lists must be traced to the sources (write the derivation of each computed percentage in `worklog.json`) or fixed. Small integers (0-10) and years are skipped; check those by reading.
 - [ ] **Citations:** every `\cite` key is in `refs.bib`; every `refs.bib` entry is cited and verified (DOI/id present); re-resolve every DOI (`https://doi.org/<doi>` or Crossref) and confirm the title matches. No entry from memory.
 - [ ] **Claims:** no "state of the art" or "outperforms" over anything not evaluated in the log; contributions list matches the results.
 - [ ] **Venue compliance:** page/word limits, abstract rules, section order, reference style, required statements, figure formats.
