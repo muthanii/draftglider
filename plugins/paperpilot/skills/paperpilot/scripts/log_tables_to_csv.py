@@ -16,6 +16,19 @@ def slug(s):
     return re.sub(r"[^a-z0-9]+", "_", s.lower()).strip("_")[:40] or "table"
 
 
+SEP = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$")
+
+
+def cells(row):
+    """Split a Markdown table row on unescaped pipes; keep empty cells, drop only the edge pipes."""
+    r = row.strip()
+    if r.startswith("|"):
+        r = r[1:]
+    if r.endswith("|") and not r.endswith("\\|"):
+        r = r[:-1]
+    return [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", r)]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("log")
@@ -27,7 +40,7 @@ def main():
 
     def flush():
         nonlocal table, n
-        rows = [r for r in table if not re.fullmatch(r"\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?", r.strip())]
+        rows = [r for r in table if not SEP.match(r)]
         if len(rows) >= 2:
             n += 1
             name = slug(heading) if heading else "table"
@@ -39,12 +52,15 @@ def main():
             with open(path, "w", newline="", encoding="utf-8") as f:
                 w = csv.writer(f)
                 for r in rows:
-                    w.writerow([c.strip() for c in r.strip().strip("|").split("|")])
-            print(f"{path}: {[c.strip() for c in rows[0].strip().strip('|').split('|')]} ({len(rows) - 1} rows)")
+                    w.writerow(cells(r))
+            print(f"{path}: {cells(rows[0])} ({len(rows) - 1} rows)")
         table = []
 
-    for line in lines:
-        if line.lstrip().startswith("|"):
+    for i, line in enumerate(lines):
+        in_table = bool(table) and "|" in line and line.strip()
+        # a table starts at a header row followed by a separator row (leading pipe optional)
+        starts = "|" in line and i + 1 < len(lines) and SEP.match(lines[i + 1]) and not SEP.match(line)
+        if in_table or starts:
             table.append(line)
             continue
         if table:

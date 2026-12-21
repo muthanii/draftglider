@@ -6,6 +6,9 @@ LaTeX commands, labels, refs, citations, comments, years in citations, and secti
 Looks each one up in the source files (experimental log, CSVs, idea notes), allowing the same
 value written with different precision (15.68 vs 15.7) and sign or percent formatting.
 
+Files pulled in with \\input or \\include are checked too. CSV and TSV sources are read cell by
+cell, so "11,12" is two values. A decimal point is "."; "1,234" is read as 1234; 1e-3 is kept.
+
 Usage:
   python3 check_numbers.py paper.tex inputs/experimental_log.md inputs/idea.md data/*.csv
   python3 check_numbers.py paper.tex inputs/ --ignore 1 2 3   # small integers often are counts in prose
@@ -14,11 +17,37 @@ Exit code 1 if any number is unmatched. Unmatched numbers are not always errors 
 percentage, a count of sections), but each one needs a derivation from the sources or a fix.
 """
 import argparse
+import csv
 import os
 import re
 import sys
 
-NUM = re.compile(r"(?<![\w.])[-+−]?\d+(?:[.,]\d+)?(?![\w])")
+NUM = re.compile(r"(?<![\w.,])[-+−]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[eE][-+]?\d+)?(?![\w.]\d)(?![\w])")
+INCLUDE = re.compile(r"(?<!\\)\\(?:input|include)\s*\{([^}]+)\}")
+
+
+def expand_includes(path, seen=None):
+    """Return the .tex text with \\input/\\include files inlined (relative to the including file)."""
+    seen = set() if seen is None else seen
+    real = os.path.realpath(path)
+    if real in seen:
+        return ""
+    seen.add(real)
+    try:
+        text = open(path, encoding="utf-8", errors="replace").read()
+    except OSError:
+        print(f"  ! included file not found: {path}", file=sys.stderr)
+        return ""
+    text = re.sub(r"(?<!\\)%.*", "", text)
+    base = os.path.dirname(path)
+
+    def sub(m):
+        name = m.group(1).strip()
+        cand = os.path.join(base, name)
+        if not os.path.exists(cand) and not cand.endswith(".tex"):
+            cand += ".tex"
+        return "\n" + expand_includes(cand, seen) + "\n"
+    return INCLUDE.sub(sub, text)
 
 
 def strip_tex(t):
@@ -35,7 +64,7 @@ def strip_tex(t):
 def values(text):
     out = []
     for m in NUM.finditer(text):
-        s = m.group(0).replace("−", "-").replace(",", "") if re.fullmatch(r"[-+]?\d{1,3}(,\d{3})+", m.group(0)) else m.group(0).replace("−", "-").replace(",", ".")
+        s = m.group(0).replace("−", "-").replace(",", "")
         try:
             out.append((m.group(0), float(s)))
         except ValueError:
@@ -44,8 +73,8 @@ def values(text):
 
 
 def decimals(s):
-    s = s.replace(",", ".")
-    return len(s.split(".")[1]) if "." in s else 0
+    mant = re.split(r"[eE]", s)[0]
+    return len(mant.split(".")[1]) if "." in mant else 0
 
 
 def main():
@@ -59,7 +88,11 @@ def main():
     for p in a.sources:
         files = [os.path.join(r, f) for r, _, fs in os.walk(p) for f in fs] if os.path.isdir(p) else [p]
         for f in files:
-            if f.endswith((".md", ".txt", ".csv", ".tsv", ".json", ".tex", ".log", ".yaml", ".yml")):
+            if f.endswith((".csv", ".tsv")):
+                with open(f, encoding="utf-8", errors="replace", newline="") as fh:
+                    for row in csv.reader(fh, delimiter="\t" if f.endswith(".tsv") else ","):
+                        src_text += "\n" + "\n".join(row)
+            elif f.endswith((".md", ".txt", ".json", ".tex", ".log", ".yaml", ".yml")):
                 src_text += "\n" + open(f, encoding="utf-8", errors="replace").read()
     src = [v for _, v in values(src_text.replace("−", "-"))]
     srcset = set(src)
@@ -71,7 +104,7 @@ def main():
         tol = 0.5 * 10 ** (-d) + 1e-12
         return any(abs(abs(x) - abs(v)) <= tol for x in src)
 
-    tex = strip_tex(open(a.tex, encoding="utf-8").read())
+    tex = strip_tex(expand_includes(a.tex))
     bad = []
     for line_no, line in enumerate(tex.splitlines(), 1):
         for raw, v in values(line):

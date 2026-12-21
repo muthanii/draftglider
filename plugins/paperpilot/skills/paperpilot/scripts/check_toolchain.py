@@ -45,7 +45,7 @@ def main():
         "Crossref API": (reach("https://api.crossref.org/works?rows=1") == 200, "Needed for Phase 3. If blocked, verify "
                                                                               "each reference by its DOI page in a browser."),
         "OpenAlex API": (reach("https://api.openalex.org/works?per-page=1") == 200, "Second source for abstracts."),
-        "Semantic Scholar API": (reach("https://api.semanticscholar.org/graph/v1/paper/search?query=a&limit=1"),
+        "Semantic Scholar API": (reach("https://api.semanticscholar.org/graph/v1/paper/search?query=a&limit=1") == 200,
                                  "Optional. Rate-limited without a key (HTTP 429); set S2_API_KEY."),
         "doi.org BibTeX": (reach("https://doi.org/10.1109/robot.2001.932525", "application/x-bibtex") == 200, "Needed for refs.bib."),
     }
@@ -57,7 +57,7 @@ def main():
             pass
     result = {}
     for name, (val, fix) in checks.items():
-        ok = bool(val) and val != 429 and not (isinstance(val, str) and val.endswith("Error"))
+        ok = bool(val)  # API checks are True only on HTTP 200
         result[name] = {"ok": ok, "value": str(val), "fallback": None if ok else fix}
         print(f"{'OK ' if ok else 'NO '} {name:22s} {str(val)[:40]:40s} {'' if ok else '-> ' + fix}")
     os.makedirs(a.out, exist_ok=True)
