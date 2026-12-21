@@ -98,7 +98,8 @@ class CheckNumbers(Tmp):
         self.assertEqual(r.returncode, 2)
         self.assertNotIn("All numbers", r.stdout)
 
-    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root can read any file")
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+                     "needs a POSIX user that file permissions apply to (chmod 0 does not block reads on Windows)")
     def test_unreadable_paper_is_an_error(self):
         tex = self.write("paper.tex", "We saw 12.5 fewer turns.")
         os.chmod(tex, 0)
