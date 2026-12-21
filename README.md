@@ -40,7 +40,7 @@ claude plugin marketplace add muthanii/paperpilot
 claude plugin install paperpilot@paperpilot
 ```
 
-The repository is private, so git on your machine needs access to it. On a machine without a GitHub SSH key, run `gh auth login` and `gh auth setup-git`, and set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1`.
+The repository is public. On a machine without a GitHub SSH key, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` so Claude Code clones over HTTPS.
 
 ## Use
 
