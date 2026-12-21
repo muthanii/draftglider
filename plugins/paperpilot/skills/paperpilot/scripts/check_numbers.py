@@ -4,7 +4,9 @@
 Standard library only. Extracts numbers from the .tex body (text, tables, captions), ignoring
 LaTeX commands, labels, refs, citations, comments, years in citations, and section numbering.
 Looks each one up in the source files (experimental log, CSVs, idea notes), allowing the same
-value written with different precision (15.68 vs 15.7) and sign or percent formatting.
+value written with different precision (15.68 vs 15.7, 5e-4 vs 0.0005) or percent formatting.
+A number written with an explicit sign ("-16.21", "+9.1") must match a source value with the
+same sign; an unsigned number in prose ("a 3.3% reduction") may match either sign.
 
 Files pulled in with \\input or \\include are checked too. CSV and TSV sources are read cell by
 cell, so "11,12" is two values. A decimal point is "."; "1,234" is read as 1234; 1e-3 is kept.
@@ -13,7 +15,7 @@ Usage:
   python3 check_numbers.py paper.tex inputs/experimental_log.md inputs/idea.md data/*.csv
   python3 check_numbers.py paper.tex inputs/ --ignore 1 2 3   # small integers often are counts in prose
 
-Exit code 1 if any number is unmatched. Unmatched numbers are not always errors (a derived
+Exit code 1 if any number is unmatched, 2 if the paper itself cannot be read. Unmatched numbers are not always errors (a derived
 percentage, a count of sections), but each one needs a derivation from the sources or a fix.
 """
 import argparse
@@ -72,9 +74,17 @@ def values(text):
     return out
 
 
-def decimals(s):
-    mant = re.split(r"[eE]", s)[0]
-    return len(mant.split(".")[1]) if "." in mant else 0
+def tolerance(s):
+    """Half a unit in the last written place, scaled by any exponent: 15.7 -> 0.05, 5e-4 -> 0.00005."""
+    parts = re.split(r"[eE]", s.replace(",", ""))
+    mant = parts[0]
+    exp = int(parts[1]) if len(parts) > 1 else 0
+    dec = len(mant.split(".")[1]) if "." in mant else 0
+    return 0.5 * 10 ** (exp - dec) + 1e-12 * 10 ** exp
+
+
+def explicit_sign(raw):
+    return raw.lstrip()[:1] in ("-", "+", "\u2212")
 
 
 def main():
@@ -95,15 +105,18 @@ def main():
             elif f.endswith((".md", ".txt", ".json", ".tex", ".log", ".yaml", ".yml")):
                 src_text += "\n" + open(f, encoding="utf-8", errors="replace").read()
     src = [v for _, v in values(src_text.replace("−", "-"))]
-    srcset = set(src)
 
     def found(raw, v):
-        if v in srcset or -v in srcset:
-            return True
-        d = decimals(raw)
-        tol = 0.5 * 10 ** (-d) + 1e-12
-        return any(abs(abs(x) - abs(v)) <= tol for x in src)
+        tol = tolerance(raw)
+        signed = explicit_sign(raw)
+        for x in src:
+            if abs(abs(x) - abs(v)) <= tol and (not signed or v == 0 or (x < 0) == (v < 0)):
+                return True
+        return False
 
+    if not os.path.isfile(a.tex):
+        print(f"Cannot read the paper: {a.tex} does not exist. Nothing was checked.", file=sys.stderr)
+        return 2
     tex = strip_tex(expand_includes(a.tex))
     bad = []
     for line_no, line in enumerate(tex.splitlines(), 1):

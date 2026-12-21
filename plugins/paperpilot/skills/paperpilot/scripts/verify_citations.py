@@ -30,11 +30,16 @@ citation_map.json and refs.bib. Entries you added to citation_map.json by hand w
 "manual": true (software, standards) are kept. A DOI whose BibTeX cannot be fetched gets a
 fallback entry and a warning; it does not stop the run.
 
+If Crossref and OpenAlex both cannot be reached for a candidate (offline, firewall, outage), the
+candidate is reported as not checked, and an entry verified for it on an earlier run is kept.
+If they cannot be reached for any candidate, nothing is written and the exit code is 2.
+
 Usage:
   python3 verify_citations.py candidates.json --cutoff 2026-12-21 [--out paper-work]
          [--mailto you@example.org] [--min-sim 0.70] [--allow-no-abstract]
 """
 import argparse
+import datetime
 import difflib
 import json
 import os
@@ -150,6 +155,10 @@ def openalex(title, doi, mailto):
     return out
 
 
+class OptionalSourceError(Exception):
+    """A source that may be down without stopping verification (Semantic Scholar)."""
+
+
 def semantic_scholar(title, doi):
     key = os.environ.get("S2_API_KEY")
     hdr = {"x-api-key": key} if key else {}
@@ -162,8 +171,8 @@ def semantic_scholar(title, doi):
             txt = http_get("https://api.semanticscholar.org/graph/v1/paper/search?"
                            + urllib.parse.urlencode({"query": title, "limit": 5, "fields": fields}), hdr, retries=2)
             items = json.loads(txt).get("data", []) if txt else []
-    except Exception:
-        return []  # rate-limited or offline: S2 is optional
+    except Exception as e:  # rate-limited or offline: S2 is optional, but say so
+        raise OptionalSourceError(f"Semantic Scholar skipped: {e}") from e
     out = []
     for it in items:
         ext = it.get("externalIds") or {}
@@ -266,10 +275,28 @@ def manual_bibtex(rec, key):
     return f"@misc{{{key},\n{body}\n}}"
 
 
+def iso_date(s):
+    try:
+        return datetime.date.fromisoformat(s).isoformat()
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{s!r} is not a date in YYYY-MM-DD form") from None
+
+
+def find_previous(c, old):
+    """The entry verified for this candidate on an earlier run, if any (same DOI, or same title and first author)."""
+    for key, e in old.items():
+        if c.get("doi") and e.get("doi") and c["doi"].lower() == e["doi"].lower():
+            return key, e
+        if c.get("title") and e.get("title") and sim(c["title"], e["title"]) >= 0.9:
+            if not c.get("author") or first_author_ok(c["author"], e):
+                return key, e
+    return None
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("candidates")
-    ap.add_argument("--cutoff", required=True, help="YYYY-MM-DD; records on or after it are rejected")
+    ap.add_argument("--cutoff", required=True, type=iso_date, help="YYYY-MM-DD; records on or after it are rejected")
     ap.add_argument("--out", default="paper-work")
     ap.add_argument("--mailto", default=os.environ.get("PAPERPILOT_MAILTO"))
     ap.add_argument("--min-sim", type=float, default=0.70)
@@ -279,24 +306,40 @@ def main():
     args = ap.parse_args()
 
     cands = json.load(open(args.candidates, encoding="utf-8"))
+    if not isinstance(cands, list) or not all(isinstance(c, dict) for c in cands):
+        print(f"{args.candidates} must be a JSON list of candidate objects, like [{{\"title\": \"...\"}}].",
+              file=sys.stderr)
+        return 2
     os.makedirs(args.out, exist_ok=True)
     cmap_path = os.path.join(args.out, "citation_map.json")
     old = json.load(open(cmap_path, encoding="utf-8")) if os.path.exists(cmap_path) else {}
     # rebuild from the current candidates; keep only entries the author added by hand
     cmap = {k: v for k, v in old.items() if v.get("manual")}
     seen = {(v.get("doi") or "").lower() for v in cmap.values() if v.get("doi")}
-    rejected, review, bib = [], [], []
+    rejected, review, bib, unchecked = [], [], [], []
 
     for c in cands:
         title, doi = c.get("title", ""), c.get("doi")
-        recs = []
+        recs, down = [], 0
         for fn in (lambda: crossref(title, doi, args.mailto), lambda: openalex(title, doi, args.mailto),
                    lambda: semantic_scholar(title, doi)):
             try:
                 recs += fn()
+            except OptionalSourceError as e:
+                print(f"  ! {e}", file=sys.stderr)
             except Exception as e:  # one source down is not fatal
+                down += 1
                 print(f"  ! source error: {e}", file=sys.stderr)
             time.sleep(0.3)
+        if not recs and down == 2:
+            # Crossref and OpenAlex both failed: this says nothing about the paper, so keep what was verified before
+            prev = find_previous(c, old)
+            if prev and prev[0] not in cmap:
+                cmap[prev[0]] = prev[1]
+                if prev[1].get("doi"):
+                    seen.add(prev[1]["doi"].lower())
+            unchecked.append({**c, "kept": prev[0] if prev else None})
+            continue
         if not recs:
             rejected.append({**c, "reason": "no database record"})
             continue
@@ -338,7 +381,7 @@ def main():
             review.append({**c, "found": {k: merged.get(k) for k in ("title", "authors", "year", "venue", "doi")},
                            "match": round(s, 3), "why": "no date in any database; check it is before the cutoff"})
             continue
-        if date and date[:10] >= args.cutoff:
+        if date and date[:10] >= args.cutoff:  # both are YYYY-MM-DD, so string order is date order
             rejected.append({**c, "reason": f"dated {date}, not before cutoff {args.cutoff}"})
             continue
         if merged.get("doi") and merged["doi"].lower() in seen:
@@ -352,6 +395,12 @@ def main():
             seen.add(merged["doi"].lower())
         print(f"OK  {key:28s} {s:.2f}  {merged['title'][:70]}")
 
+    if cands and len(unchecked) == len(cands):
+        print("Crossref and OpenAlex could not be reached for any candidate, so nothing was verified. "
+              f"The files in {args.out}/ were left as they were. Check the connection (python3 check_toolchain.py) "
+              "and rerun.", file=sys.stderr)
+        return 2
+
     failed_bib = []
     for key, e in cmap.items():
         b = None
@@ -362,7 +411,8 @@ def main():
                 failed_bib.append(key)
                 print(f"  ! BibTeX for {key} ({e['doi']}) failed: {ex}; wrote a fallback entry", file=sys.stderr)
         if b and e.get("year") and not re.search(r"\byear\s*=", b):
-            b = b.rstrip().rstrip("}").rstrip().rstrip(",") + f", year={{{e['year']}}} }}"
+            # drop only the entry's own closing brace, then add the year as the last field
+            b = re.sub(r"\s*\}\s*$", "", b, count=1).rstrip().rstrip(",") + f", year={{{e['year']}}} }}"
         bib.append(b or manual_bibtex(e, key))
 
     json.dump(cmap, open(cmap_path, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
@@ -376,9 +426,12 @@ def main():
         print(f"!!  {k}: BibTeX not fetched from doi.org; fallback @misc written. Rerun later or fix by hand")
     for r in rejected:
         print(f"NO  {r.get('title') or r.get('doi')}: {r['reason']}")
-    print(f"\n{len(cmap)} verified, {len(review)} to review, {len(rejected)} rejected. "
+    for r in unchecked:
+        kept = f"kept {r['kept']} from the earlier run" if r["kept"] else "not in the pool"
+        print(f"--  {r.get('title') or r.get('doi')}: not checked, Crossref and OpenAlex unreachable; {kept}. Rerun later")
+    print(f"\n{len(cmap)} verified, {len(review)} to review, {len(rejected)} rejected, {len(unchecked)} not checked. "
           f"Wrote {args.out}/citation_map.json, refs.bib, review.json, rejected.json")
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
