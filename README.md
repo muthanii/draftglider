@@ -94,6 +94,7 @@ You can also turn on auto-update for the `paperpilot` marketplace under **Market
 plugins/paperpilot/.claude-plugin/plugin.json   plugin manifest (version)
 plugins/paperpilot/skills/paperpilot/SKILL.md   the skill
 plugins/paperpilot/skills/paperpilot/scripts/   helper scripts the skill runs
+tests/                                   tests for the bundled scripts (python3 -m unittest discover -s tests)
 assets/                                  README image, social preview, mascot and their HTML sources
 .claude/settings.json                    Claude Code settings for working on this repo
 .github/                                 CI, PR title check, Release Please

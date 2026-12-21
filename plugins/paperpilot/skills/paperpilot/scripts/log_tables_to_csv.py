@@ -16,7 +16,13 @@ def slug(s):
     return re.sub(r"[^a-z0-9]+", "_", s.lower()).strip("_")[:40] or "table"
 
 
-SEP = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$")
+# GitHub tables allow one or more dashes per cell: |-|-|, |:-:|--| and |---|---| are all separator rows
+SEP = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
+
+
+def is_sep(line):
+    """A separator row needs a pipe, so a bare '---' rule or a '-' list marker is not one."""
+    return "|" in line and bool(SEP.match(line))
 
 
 def cells(row):
@@ -40,7 +46,8 @@ def main():
 
     def flush():
         nonlocal table, n
-        rows = [r for r in table if not SEP.match(r)]
+        # a table always opens with a header row and then its separator row; a later all-dash row is data
+        rows = table[:1] + table[2:]
         if len(rows) >= 2:
             n += 1
             name = slug(heading) if heading else "table"
@@ -59,7 +66,7 @@ def main():
     for i, line in enumerate(lines):
         in_table = bool(table) and "|" in line and line.strip()
         # a table starts at a header row followed by a separator row (leading pipe optional)
-        starts = "|" in line and i + 1 < len(lines) and SEP.match(lines[i + 1]) and not SEP.match(line)
+        starts = "|" in line and i + 1 < len(lines) and is_sep(lines[i + 1]) and not is_sep(line)
         if in_table or starts:
             table.append(line)
             continue

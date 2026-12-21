@@ -45,6 +45,7 @@ CI runs on each pull request:
 
 - `claude plugin validate` on the marketplace and the plugin.
 - A check that the plugin version matches the Release Please manifest.
+- Tests for the bundled scripts in `tests/`.
 - Markdown lint.
 - A check that the pull request title uses the commit message format.
 
@@ -53,6 +54,7 @@ To run the validation locally:
 ```bash
 claude plugin validate .
 claude plugin validate ./plugins/paperpilot
+python3 -m unittest discover -s tests -v
 ```
 
 ## Releases
