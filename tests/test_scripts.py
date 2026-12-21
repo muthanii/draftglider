@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 import urllib.error
+import urllib.parse
 import warnings
 
 warnings.simplefilter("ignore", ResourceWarning)  # the scripts open files without closing them; harmless
@@ -24,6 +25,10 @@ def load(name):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def host(url):
+    return urllib.parse.urlsplit(url).hostname
 
 
 def run(*args, cwd=None):
@@ -126,11 +131,11 @@ class VerifyCitations(Tmp):
         rec = rec or self.REC
 
         def get(url, headers=None, retries=3):
-            if "crossref" in url:
+            if host(url) == "api.crossref.org":
                 return json.dumps({"message": {"items": [rec]}})
-            if "openalex" in url:
+            if host(url) == "api.openalex.org":
                 return json.dumps({"results": []})
-            if "semanticscholar" in url:
+            if host(url) == "api.semanticscholar.org":
                 return json.dumps({"data": []})
             return bibtex
         self.vc.http_get = get
@@ -172,13 +177,13 @@ class VerifyCitations(Tmp):
         state = {"n": 0}
 
         def get(url, headers=None, retries=3):  # the first candidate's lookups fail, the second finds nothing
-            if "doi.org/" in url and "api." not in url:
+            if host(url) == "doi.org":
                 return "@article{X, title={A survey}, year={2013} }"
             state["n"] += 1
             if state["n"] <= 3:
                 raise urllib.error.URLError("timeout")
-            return json.dumps({"message": {"items": []}} if "crossref" in url else
-                              {"results": []} if "openalex" in url else {"data": []})
+            return json.dumps({"message": {"items": []}} if host(url) == "api.crossref.org" else
+                              {"results": []} if host(url) == "api.openalex.org" else {"data": []})
         self.vc.http_get = get
         self.assertFalse(self.main("--cutoff", "2026-12-21"))
         self.assertEqual(list(self.pool()), ["Galceran2013Survey"])
