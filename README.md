@@ -9,6 +9,8 @@
 [![License: MIT](https://img.shields.io/github/license/muthanii/paperpilot)](LICENSE)
 [![Based on PaperOrchestra](https://img.shields.io/badge/based%20on-PaperOrchestra%20(arXiv%3A2604.05018)-B31B1B?logo=arxiv&logoColor=white)](https://arxiv.org/abs/2604.05018)
 
+<a href="https://www.producthunt.com/products/paperpilot-6/reviews/new?utm_source=badge-product_review&amp;utm_medium=badge&amp;utm_source=badge-paperpilot-6" target="_blank"><img src="https://api.producthunt.com/widgets/embed-image/v1/product_review.svg?product_id=1433498&amp;theme=light" alt="PaperPilot - Research notes in, LaTeX paper with verified citations out | Product Hunt" width="250" height="54" /></a>
+
 PaperPilot is a Claude Code plugin with one skill, `paperpilot`. It turns raw research materials into a LaTeX manuscript you can submit: idea notes, an experiment log, figures, and the target journal's template and author guidelines.
 
 The method is adapted from PaperOrchestra (Song, Song, Pfister and Yoon, *PaperOrchestra: A Multi-Agent Framework for Automated AI Research Paper Writing*, COLM 2026, [arXiv:2604.05018](https://arxiv.org/abs/2604.05018)). One Claude session plays each of the paper's agents in turn, and every intermediate result is kept as a file.
