@@ -2,6 +2,8 @@
 
 ![PaperPilot: from research notes and experiment logs to a LaTeX paper with verified citations](assets/social-preview.png)
 
+<div align="center">
+
 [![skills.sh](https://img.shields.io/badge/skills.sh-npx%20skills%20add%20muthanii%2Fpaperpilot-000000?logo=vercel&logoColor=white)](https://skills.sh)
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-D97757?logo=anthropic&logoColor=white)](https://code.claude.com/docs/en/plugins)
 [![Release](https://img.shields.io/github/v/tag/muthanii/paperpilot?label=release&sort=semver)](https://github.com/muthanii/paperpilot/tags)
@@ -10,6 +12,8 @@
 [![Based on PaperOrchestra](https://img.shields.io/badge/based%20on-PaperOrchestra%20(arXiv%3A2604.05018)-B31B1B?logo=arxiv&logoColor=white)](https://arxiv.org/abs/2604.05018)
 
 <a href="https://www.producthunt.com/products/paperpilot-6/reviews/new?utm_source=badge-product_review&amp;utm_medium=badge&amp;utm_source=badge-paperpilot-6" target="_blank"><img src="https://api.producthunt.com/widgets/embed-image/v1/product_review.svg?product_id=1433498&amp;theme=light" alt="PaperPilot - Research notes in, LaTeX paper with verified citations out | Product Hunt" width="250" height="54" /></a>
+
+</div>
 
 PaperPilot is a Claude Code plugin with one skill, `paperpilot`. It turns raw research materials into a LaTeX manuscript you can submit: idea notes, an experiment log, figures, and the target journal's template and author guidelines.
 
