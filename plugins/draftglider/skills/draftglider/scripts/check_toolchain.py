@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase 0 check: what this machine can do for PaperPilot, and the fallback for each gap.
+"""Phase 0 check: what this machine can do for DraftGlider, and the fallback for each gap.
 
 Standard library only. Prints a table and writes paper-work/toolchain.json.
 Usage: python3 check_toolchain.py [--out paper-work]
@@ -19,7 +19,7 @@ def can_import(m):
 
 def reach(url, accept=None):
     try:
-        hdr = {"User-Agent": "paperpilot-toolchain-check"}
+        hdr = {"User-Agent": "draftglider-toolchain-check"}
         if accept:
             hdr["Accept"] = accept
         req = urllib.request.Request(url, headers=hdr)

@@ -12,8 +12,8 @@ import warnings
 
 warnings.simplefilter("ignore", ResourceWarning)  # the scripts open files without closing them; harmless
 
-SCRIPTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "plugins", "paperpilot", "skills",
-                       "paperpilot", "scripts")
+SCRIPTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "plugins", "draftglider", "skills",
+                       "draftglider", "scripts")
 
 
 def script(name):

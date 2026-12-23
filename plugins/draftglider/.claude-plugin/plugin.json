@@ -1,14 +1,14 @@
 {
-  "name": "paperpilot",
-  "displayName": "PaperPilot",
+  "name": "draftglider",
+  "displayName": "DraftGlider",
   "version": "0.2.1",
   "description": "Turn idea notes, experiment logs and a journal template into a verified LaTeX manuscript: outline, verified literature, figures, writing, and a review-and-refine loop. Adapted from PaperOrchestra (arXiv:2604.05018).",
   "author": {
     "name": "Muthana Al-Saadi",
     "url": "https://github.com/muthanii"
   },
-  "homepage": "https://github.com/muthanii/paperpilot",
-  "repository": "https://github.com/muthanii/paperpilot",
+  "homepage": "https://github.com/muthanii/draftglider",
+  "repository": "https://github.com/muthanii/draftglider",
   "license": "MIT",
   "keywords": [
     "research",

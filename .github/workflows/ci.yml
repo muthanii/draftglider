@@ -22,10 +22,10 @@ jobs:
       - name: Validate marketplace
         run: claude plugin validate .
       - name: Validate plugin
-        run: claude plugin validate ./plugins/paperpilot
+        run: claude plugin validate ./plugins/draftglider
       - name: Check versions match
         run: |
-          plugin=$(jq -r .version plugins/paperpilot/.claude-plugin/plugin.json)
+          plugin=$(jq -r .version plugins/draftglider/.claude-plugin/plugin.json)
           manifest=$(jq -r '."."' .github/release-please/manifest.json)
           file=$(tr -d '[:space:]' < .github/release-please/version.txt)
           echo "plugin.json=$plugin manifest=$manifest version.txt=$file"

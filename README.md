@@ -1,21 +1,23 @@
-# PaperPilot
+# DraftGlider
 
-![PaperPilot: from research notes and experiment logs to a LaTeX paper with verified citations](assets/social-preview.png)
+![DraftGlider: from research notes and experiment logs to a LaTeX paper with verified citations](assets/social-preview.png)
 
 <div align="center">
 
-[![skills.sh](https://img.shields.io/badge/skills.sh-npx%20skills%20add%20muthanii%2Fpaperpilot-000000?logo=vercel&logoColor=white)](https://skills.sh)
+[![skills.sh](https://img.shields.io/badge/skills.sh-npx%20skills%20add%20muthanii%2Fdraftglider-000000?logo=vercel&logoColor=white)](https://skills.sh)
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-D97757?logo=anthropic&logoColor=white)](https://code.claude.com/docs/en/plugins)
-[![Release](https://img.shields.io/github/v/tag/muthanii/paperpilot?label=release&sort=semver)](https://github.com/muthanii/paperpilot/tags)
-[![CI](https://github.com/muthanii/paperpilot/actions/workflows/ci.yml/badge.svg)](https://github.com/muthanii/paperpilot/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/github/license/muthanii/paperpilot)](LICENSE)
+[![Release](https://img.shields.io/github/v/tag/muthanii/draftglider?label=release&sort=semver)](https://github.com/muthanii/draftglider/tags)
+[![CI](https://github.com/muthanii/draftglider/actions/workflows/ci.yml/badge.svg)](https://github.com/muthanii/draftglider/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/github/license/muthanii/draftglider)](LICENSE)
 [![Based on PaperOrchestra](https://img.shields.io/badge/based%20on-PaperOrchestra%20(arXiv%3A2604.05018)-B31B1B?logo=arxiv&logoColor=white)](https://arxiv.org/abs/2604.05018)
 
-<a href="https://www.producthunt.com/products/paperpilot-6/reviews/new?utm_source=badge-product_review&amp;utm_medium=badge&amp;utm_source=badge-paperpilot-6" target="_blank"><img src="https://api.producthunt.com/widgets/embed-image/v1/product_review.svg?product_id=1433498&amp;theme=light" alt="PaperPilot - Research notes in, LaTeX paper with verified citations out | Product Hunt" width="250" height="54" /></a>
+<a href="https://www.producthunt.com/products/paperpilot-6/reviews/new?utm_source=badge-product_review&amp;utm_medium=badge&amp;utm_source=badge-paperpilot-6" target="_blank"><img src="https://api.producthunt.com/widgets/embed-image/v1/product_review.svg?product_id=1433498&amp;theme=light" alt="DraftGlider - Research notes in, LaTeX paper with verified citations out | Product Hunt" width="250" height="54" /></a>
 
 </div>
 
-PaperPilot is a Claude Code plugin with one skill, `paperpilot`. It turns raw research materials into a LaTeX manuscript you can submit: idea notes, an experiment log, figures, and the target journal's template and author guidelines.
+DraftGlider is a Claude Code plugin with one skill, `draftglider`. It turns raw research materials into a LaTeX manuscript you can submit: idea notes, an experiment log, figures, and the target journal's template and author guidelines.
+
+DraftGlider was called PaperPilot until December 2026. It was renamed to avoid confusion with an unrelated research system of that name. Old links to `muthanii/paperpilot` redirect here.
 
 The method is adapted from PaperOrchestra (Song, Song, Pfister and Yoon, *PaperOrchestra: A Multi-Agent Framework for Automated AI Research Paper Writing*, COLM 2026, [arXiv:2604.05018](https://arxiv.org/abs/2604.05018)). One Claude session plays each of the paper's agents in turn, and every intermediate result is kept as a file.
 
@@ -56,50 +58,59 @@ The skill ships four Python scripts that use only the standard library, so they 
 ### Any agent (skills.sh)
 
 ```bash
-npx skills add muthanii/paperpilot
+npx skills add muthanii/draftglider
 ```
 
-This installs the `paperpilot` skill for Claude Code, Codex, Cursor and the other agents that [skills](https://github.com/vercel-labs/skills) supports.
+This installs the `draftglider` skill for Claude Code, Codex, Cursor and the other agents that [skills](https://github.com/vercel-labs/skills) supports.
 
 ### Claude Code plugin
 
 In Claude Code:
 
 ```text
-/plugin marketplace add muthanii/paperpilot
-/plugin install paperpilot@paperpilot
+/plugin marketplace add muthanii/draftglider
+/plugin install draftglider@draftglider
 ```
 
 Or from a shell:
 
 ```bash
-claude plugin marketplace add muthanii/paperpilot
-claude plugin install paperpilot@paperpilot
+claude plugin marketplace add muthanii/draftglider
+claude plugin install draftglider@draftglider
 ```
 
 The repository is public. On a machine without a GitHub SSH key, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` so Claude Code clones over HTTPS.
 
 ## Use
 
-Run `/paperpilot:paperpilot`, or ask Claude to write a paper from your materials. For example: "Write a paper for Intelligent Service Robotics from `idea.md` and `results/`."
+Run `/draftglider:draftglider`, or ask Claude to write a paper from your materials. For example: "Write a paper for Intelligent Service Robotics from `idea.md` and `results/`."
 
 ## Update
 
 New versions come from release tags. To update:
 
 ```text
-/plugin marketplace update paperpilot
+/plugin marketplace update draftglider
 ```
 
-You can also turn on auto-update for the `paperpilot` marketplace under **Marketplaces** in `/plugin`.
+You can also turn on auto-update for the `draftglider` marketplace under **Marketplaces** in `/plugin`.
+
+If you installed it as PaperPilot, remove the old plugin and marketplace, then install DraftGlider as shown above:
+
+```text
+/plugin uninstall paperpilot@paperpilot
+/plugin marketplace remove paperpilot
+```
+
+With the skills CLI, run `npx skills add muthanii/draftglider` again.
 
 ## Repository layout
 
 ```text
 .claude-plugin/marketplace.json          marketplace catalog
-plugins/paperpilot/.claude-plugin/plugin.json   plugin manifest (version)
-plugins/paperpilot/skills/paperpilot/SKILL.md   the skill
-plugins/paperpilot/skills/paperpilot/scripts/   helper scripts the skill runs
+plugins/draftglider/.claude-plugin/plugin.json   plugin manifest (version)
+plugins/draftglider/skills/draftglider/SKILL.md   the skill
+plugins/draftglider/skills/draftglider/scripts/   helper scripts the skill runs
 tests/                                   tests for the bundled scripts (python3 -m unittest discover -s tests)
 assets/                                  README image, social preview, mascot and their HTML sources
 .claude/settings.json                    Claude Code settings for working on this repo

@@ -11,5 +11,5 @@ Thumbs.db
 __pycache__/
 *.pyc
 
-# PaperPilot runs
+# DraftGlider runs
 paper-work/

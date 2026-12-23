@@ -51,7 +51,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-UA = "paperpilot-verify/0.2 (citation verification script)"
+UA = "draftglider-verify/0.2 (citation verification script)"
 
 
 def http_get(url, headers=None, retries=3):
@@ -303,7 +303,7 @@ def main():
     ap.add_argument("candidates")
     ap.add_argument("--cutoff", required=True, type=iso_date, help="YYYY-MM-DD; records on or after it are rejected")
     ap.add_argument("--out", default="paper-work")
-    ap.add_argument("--mailto", default=os.environ.get("PAPERPILOT_MAILTO"))
+    ap.add_argument("--mailto", default=os.environ.get("DRAFTGLIDER_MAILTO") or os.environ.get("PAPERPILOT_MAILTO"))
     ap.add_argument("--min-sim", type=float, default=0.70)
     ap.add_argument("--sure", type=float, default=0.90)
     ap.add_argument("--allow-no-abstract", action="store_true",
