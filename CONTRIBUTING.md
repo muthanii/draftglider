@@ -32,7 +32,7 @@ For a breaking change, add `!` after the type, for example `feat!: rename the ou
 
 Do not edit versions or `CHANGELOG.md` by hand. Release Please keeps these in step:
 
-- `plugins/paperpilot/.claude-plugin/plugin.json` (`version`), which Claude Code uses to decide when users get an update
+- `plugins/draftglider/.claude-plugin/plugin.json` (`version`), which Claude Code uses to decide when users get an update
 - `.github/release-please/manifest.json`
 - `.github/release-please/version.txt`
 - `CHANGELOG.md`
@@ -53,7 +53,7 @@ To run the validation locally:
 
 ```bash
 claude plugin validate .
-claude plugin validate ./plugins/paperpilot
+claude plugin validate ./plugins/draftglider
 python3 -m unittest discover -s tests -v
 ```
 

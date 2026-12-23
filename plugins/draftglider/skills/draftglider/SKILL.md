@@ -1,10 +1,10 @@
 ---
-name: paperpilot
+name: draftglider
 description: Turn raw research materials (idea notes, experiment logs, figures, a journal template) into a verified LaTeX manuscript through staged outline, literature, figures, writing and review-refinement passes. Use when asked to write, draft or restructure a research paper, journal article, conference paper or thesis chapter from notes and results.
 license: MIT
 ---
 
-# PaperPilot
+# DraftGlider
 
 A staged method for writing a full research manuscript from unstructured materials, adapted from PaperOrchestra (Song et al., "PaperOrchestra: A Multi-Agent Framework for Automated AI Research Paper Writing", COLM 2026, arXiv:2604.05018). The paper splits writing into specialised roles that each get a narrow job and a strict contract. Here one Claude session plays each role in turn, keeping every intermediate result as a file so each phase can be checked, rerun or handed to a human.
 

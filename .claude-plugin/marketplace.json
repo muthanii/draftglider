@@ -1,15 +1,15 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
-  "name": "paperpilot",
-  "description": "PaperPilot: write research papers from raw materials with verified citations",
+  "name": "draftglider",
+  "description": "DraftGlider: write research papers from raw materials with verified citations",
   "owner": {
     "name": "Muthana Al-Saadi",
     "url": "https://github.com/muthanii"
   },
   "plugins": [
     {
-      "name": "paperpilot",
-      "source": "./plugins/paperpilot",
+      "name": "draftglider",
+      "source": "./plugins/draftglider",
       "description": "Turn idea notes, experiment logs and a journal template into a verified LaTeX manuscript, in staged passes adapted from PaperOrchestra",
       "category": "research",
       "keywords": ["research", "paper-writing", "latex", "citations", "academic"]
