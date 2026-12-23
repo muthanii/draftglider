@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0](https://github.com/muthanii/draftglider/compare/v0.2.1...v0.3.0) (2026-12-23)
+
+
+### Features
+
+* rename PaperPilot to DraftGlider ([71b919a](https://github.com/muthanii/draftglider/commit/71b919a834b5e79ed9abf4fee3939387fb5bbf99))
+
+
+### Bug Fixes
+
+* neutralize spreadsheet formulas and untrusted TeX in generated files ([a44f436](https://github.com/muthanii/draftglider/commit/a44f436d58d9d2c443c76d84c77f782dad47e4d1))
+
 ## [0.2.1](https://github.com/muthanii/paperpilot/compare/v0.2.0...v0.2.1) (2026-12-21)
 
 
