@@ -241,11 +241,61 @@ def bibkey(rec, used):
     return key
 
 
+# TeX commands allowed in BibTeX fetched from doi.org: accents, symbols, font styles and Greek letters.
+# Anything else (\input, \write, \openin, \def, \csname, ...) could run when the paper is compiled (CWE-74).
+SAFE_TEX = {
+    "textit", "textbf", "textsc", "textrm", "textsf", "texttt", "emph", "textsuperscript", "textsubscript",
+    "mathrm", "mathit", "mathbf", "mathsf", "mathcal", "mathbb", "ensuremath", "textendash", "textemdash",
+    "textquoteleft", "textquoteright", "textquotedblleft", "textquotedblright", "textbackslash", "textunderscore",
+    "textasciitilde", "textasciicircum", "textregistered", "texttrademark", "textcopyright", "textdegree", "times",
+    "pm", "mp", "le", "ge", "leq", "geq", "neq", "approx", "sim", "cdot", "ldots", "dots", "infty", "rightarrow",
+    "leftarrow", "to", "sqrt", "frac", "prime", "circ", "o", "O", "ae", "AE", "aa", "AA", "l", "L", "ss", "i", "j",
+    "oe", "OE", "c", "v", "u", "H", "k", "r", "d", "b", "t", "alpha", "beta", "gamma", "delta", "epsilon",
+    "varepsilon", "zeta", "eta", "theta", "vartheta", "iota", "kappa", "lambda", "mu", "nu", "xi", "pi", "rho",
+    "sigma", "tau", "upsilon", "phi", "varphi", "chi", "psi", "omega", "Gamma", "Delta", "Theta", "Lambda", "Xi",
+    "Pi", "Sigma", "Upsilon", "Phi", "Psi", "Omega",
+}
+
+
+def entry_end(txt):
+    """Index just past the brace that closes the entry opened at the start of txt, or None if unbalanced.
+    BibTeX counts every brace, escaped or not, so this does too."""
+    depth = 0
+    for i, ch in enumerate(txt):
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+            if depth < 0:
+                return None
+    return None
+
+
+def safe_bibtex(txt):
+    """True if txt is one ordinary BibTeX entry and uses only harmless TeX commands."""
+    m = re.match(r"@(\w+)\s*\{", txt)
+    if not m or m.group(1).lower() in {"preamble", "string", "comment"}:
+        return False
+    end = entry_end(txt)
+    if end is None or txt[end:].strip():
+        return False  # unbalanced braces, or a second entry such as @preamble after the first
+    for name in re.findall(r"\\([A-Za-z]+)", txt):
+        if name not in SAFE_TEX:
+            return False
+    return "^^" not in txt  # TeX's ^^ escapes can spell any command
+
+
 def fetch_bibtex(doi, key):
     txt = http_get(f"https://doi.org/{urllib.parse.quote(doi)}", {"Accept": "application/x-bibtex"})
     if not txt:
         return None
-    return re.sub(r"^@(\w+)\{[^,]*,", lambda m: f"@{m.group(1)}{{{key},", txt.strip(), count=1)
+    txt = re.sub(r"^@(\w+)\{[^,]*,", lambda m: f"@{m.group(1)}{{{key},", txt.strip(), count=1)
+    if not safe_bibtex(txt):
+        print(f"  {doi}: BibTeX from doi.org has extra entries or unexpected TeX commands; writing an escaped entry")
+        return None
+    return txt
 
 
 def record_url(rec):
@@ -260,17 +310,31 @@ def record_url(rec):
     return rec.get("openalex")
 
 
+TEX_ESCAPES = {"\\": r"\textbackslash{}", "{": r"\{", "}": r"\}", "$": r"\$", "&": r"\&", "#": r"\#",
+               "%": r"\%", "_": r"\_", "^": r"\textasciicircum{}", "~": r"\textasciitilde{}"}
+
+
+def tex_escape(s):
+    """Make database text literal in TeX, so a title or author name cannot carry commands (CWE-74)."""
+    return "".join(TEX_ESCAPES.get(ch, ch) for ch in str(s))
+
+
+def url_safe(s):
+    """DOIs, URLs and arXiv ids never need braces, backslashes or whitespace; drop them so a field cannot break out."""
+    return re.sub(r"[{}\\\s]", "", str(s))
+
+
 def manual_bibtex(rec, key):
-    authors = " and ".join(rec.get("authors") or []) or "Anonymous"
-    fields = [("title", rec.get("title") or ""), ("author", authors), ("year", rec.get("year") or ""),
-              ("note", rec.get("venue") or "")]
+    authors = " and ".join(tex_escape(a) for a in rec.get("authors") or []) or "Anonymous"
+    fields = [("title", tex_escape(rec.get("title") or "")), ("author", authors),
+              ("year", url_safe(rec.get("year") or "")), ("note", tex_escape(rec.get("venue") or ""))]
     if rec.get("doi"):
-        fields.append(("doi", rec["doi"]))
+        fields.append(("doi", url_safe(rec["doi"])))
     if rec.get("arxiv"):
-        fields += [("eprint", rec["arxiv"]), ("archivePrefix", "arXiv")]
+        fields += [("eprint", url_safe(rec["arxiv"])), ("archivePrefix", "arXiv")]
     url = record_url(rec)
     if url:
-        fields.append(("url", url))
+        fields.append(("url", url_safe(url)))
     body = ",\n".join(f"  {k} = {{{v}}}" for k, v in fields if v != "")
     return f"@misc{{{key},\n{body}\n}}"
 

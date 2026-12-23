@@ -5,6 +5,8 @@ Standard library only.
 Usage: python3 log_tables_to_csv.py inputs/experimental_log.md --out paper-work/data
 Writes table_1.csv, table_2.csv, ... (named after the nearest heading when there is one) and prints each file's columns.
 Cells keep their text exactly as written ("<0.001", "+0.01"); convert in the plotting script.
+The one exception: a cell that a spreadsheet would run as a formula (it starts with = or @, or with + or - and is not a
+number but has letters or brackets) gets a leading apostrophe, so the spreadsheet shows it as text.
 """
 import argparse
 import csv
@@ -35,6 +37,27 @@ def cells(row):
     return [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", r)]
 
 
+def is_number(s):
+    try:
+        float(s.replace(",", ""))
+        return True
+    except ValueError:
+        return False
+
+
+def safe_cell(c):
+    """Neutralize spreadsheet formulas (CWE-1236) with a leading apostrophe.
+    = and @ always start a formula. A + or - cell is only risky when it can call something (letters, brackets,
+    pipes), so results such as -0.5, +1e-3, -3.3% or -2.1 ± 0.4 and dash placeholders stay as written."""
+    if not c:
+        return c
+    if c[0] in "=@\t\r":
+        return "'" + c
+    if c[0] in "+-" and not is_number(c) and re.search(r"[A-Za-z(|!]", c[1:]):
+        return "'" + c
+    return c
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("log")
@@ -59,7 +82,7 @@ def main():
             with open(path, "w", newline="", encoding="utf-8") as f:
                 w = csv.writer(f)
                 for r in rows:
-                    w.writerow(cells(r))
+                    w.writerow([safe_cell(c) for c in cells(r)])
             print(f"{path}: {cells(rows[0])} ({len(rows) - 1} rows)")
         table = []
 

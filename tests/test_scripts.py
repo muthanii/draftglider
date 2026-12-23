@@ -73,6 +73,12 @@ class LogTablesToCsv(Tmp):
         got = self.tables("## T\n| a | b |\n|---|---|\n| - | - |\n| 1 | 2 |\n")
         self.assertEqual(got["t.csv"], "a,b\n-,-\n1,2\n")
 
+    def test_formulas_are_neutralized_numbers_are_not(self):
+        got = self.tables("## F\n| a | b |\n|---|---|\n| =HYPERLINK(\"http://x\") | @SUM(A1) |\n"
+                          "| +cmd(1) | -2+3+cmd\\|' /C calc'!A0 |\n| -0.5 | +1e-3 |\n| -3.3% | - |\n")
+        self.assertEqual(got["f.csv"], "a,b\n\"'=HYPERLINK(\"\"http://x\"\")\",'@SUM(A1)\n"
+                                       "'+cmd(1),'-2+3+cmd|' /C calc'!A0\n-0.5,+1e-3\n-3.3%,-\n")
+
     def test_rule_and_list_are_not_tables(self):
         self.assertEqual(self.tables("Intro | text\n---\n- item\n"), {})
 
@@ -162,6 +168,35 @@ class VerifyCitations(Tmp):
     def pool(self):
         with open(os.path.join(self.dir, "citation_map.json"), encoding="utf-8") as f:
             return json.load(f)
+
+    def test_fetched_bibtex_with_tex_commands_is_replaced(self):
+        for bad in ("@article{X, title={A survey \\input{/etc/passwd}}, year={2013} }",
+                    "@article{X, title={A survey}, year={2013} }\n@preamble{ \"\\immediate\\write18{id}\" }",
+                    "@article{X, title={A survey ^^5cinput{x}}, year={2013} }"):
+            self.online(bibtex=bad)
+            self.assertFalse(self.main("--cutoff", "2026-12-21"))
+            bib = open(os.path.join(self.dir, "refs.bib"), encoding="utf-8").read()
+            self.assertNotIn("input", bib)
+            self.assertNotIn("write18", bib)
+            self.assertNotIn("preamble", bib)
+            self.assertIn("@misc{Galceran2013Survey", bib)
+
+    def test_fetched_bibtex_with_accents_is_kept(self):
+        self.online(bibtex="@article{X, title={A survey}, author={Galceran, Enric and Carreras, Marc and Pe{\\~n}a, Ana \\& co}, year={2013} }")
+        self.assertFalse(self.main("--cutoff", "2026-12-21"))
+        bib = open(os.path.join(self.dir, "refs.bib"), encoding="utf-8").read()
+        self.assertIn("@article{Galceran2013Survey,", bib)
+
+    def test_manual_entry_escapes_database_text(self):
+        rec = {"title": "Planning \\input{/etc/passwd} {x}", "authors": ["Evil}, title={x"], "year": 2013,
+               "venue": "J $\\write18$ #1", "doi": "10.1/a}b\\c d", "url": None}
+        bib = self.vc.manual_bibtex(rec, "K")
+        self.assertNotIn("\\input", bib)
+        self.assertNotIn("\\write", bib)
+        self.assertIn("title = {Planning \\textbackslash{}input\\{/etc/passwd\\} \\{x\\}}", bib)
+        self.assertIn("author = {Evil\\}, title=\\{x}", bib)
+        self.assertIn("doi = {10.1/abcd}", bib)
+        self.assertIn("url = {https://doi.org/10.1/abcd}", bib)
 
     def test_verifies(self):
         self.online()
